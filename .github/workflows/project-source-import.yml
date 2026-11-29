@@ -157,7 +157,11 @@ jobs:
            subprocess.run(args+['add','-f','--pathspec-from-file=-','--pathspec-file-nul'],input=b'\0'.join(x.encode() for x in paths)+b'\0',check=True)
            if subprocess.run(['git','diff','--cached','--quiet']).returncode==0:return
            subprocess.run(['git','-c','core.hooksPath=/dev/null','-c','user.name=github-actions[bot]','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m',message],check=True,stdout=subprocess.DEVNULL)
-           subprocess.run(['git','-c','core.hooksPath=/dev/null','push','origin','HEAD'],check=True)
+           for attempt in range(4):
+            pushed=subprocess.run(['git','-c','core.hooksPath=/dev/null','push','origin','HEAD'])
+            if pushed.returncode==0:break
+            if attempt==3:raise RuntimeError('GitHub did not accept the source push after bounded retries')
+            time.sleep(10*(attempt+1))
           chunk=[];size=0;part=1
           for name in copied:
            if name in ['.source-import.json','README.md']:continue
@@ -165,9 +169,8 @@ jobs:
            if size and size+p.stat().st_size>450_000_000:
             commit_paths(chunk,'Add '+cfg['title']+' source files, part '+str(part));print('Uploaded source part',part,flush=True);part+=1;chunk=[];size=0
            chunk.append(name);size+=p.stat().st_size
-          commit_paths(chunk,'Add '+cfg['title']+' source files, part '+str(part))
           final=['README.md','.source-import.json']+(['BUILD_ASSETS.json','restore_assets.py'] if assets else [])
-          commit_paths(final,'Complete '+cfg['title']+' project source transfer')
+          commit_paths(chunk+final,'Complete '+cfg['title']+' project source transfer')
           print(json.dumps(receipt))
           shutil.rmtree(work,ignore_errors=True)
           PY
